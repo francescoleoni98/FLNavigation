@@ -7,15 +7,16 @@
 
 import SwiftUI
 
-private struct PresentedScreenEnvironmentKey: EnvironmentKey {
+private struct CurrentScreenEnvironmentKey: EnvironmentKey {
 
-	static let defaultValue: Binding<ModalScreen?> = .constant(nil)
+	static let defaultValue: ModalScreen? = nil
 }
 
 public extension EnvironmentValues {
 
-	var screen: Binding<ModalScreen?> {
-		get { self[PresentedScreenEnvironmentKey.self] }
-		set { self[PresentedScreenEnvironmentKey.self] = newValue }
+	/// The screen the current view was built from, or `nil` at the root.
+	var screen: ModalScreen? {
+		get { self[CurrentScreenEnvironmentKey.self] }
+		set { self[CurrentScreenEnvironmentKey.self] = newValue }
 	}
 }

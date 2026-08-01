@@ -32,22 +32,29 @@ struct ShowScreenModifier<Screen: View>: ViewModifier {
 
 	@State private var path: [PathElement] = []
 
-	public func body(content: Content) -> some View {
-		let screen = Binding {
-			fullScreenToShow?.screen ?? modalScreenToShow?.screen
-		} set: { screen in
-			if let screen {
-				modalScreenToShow = PathElement(screen: screen)
-			}
+	/// The screen this level is currently presenting. Derived from the presentation
+	/// slots only, so pushing never affects it.
+	private var presentedScreen: PresentedScreen? {
+		if let fullScreenToShow {
+			return PresentedScreen(id: fullScreenToShow.id, screen: fullScreenToShow.screen, style: .fullScreen)
 		}
 
+		if let modalScreenToShow {
+			return PresentedScreen(id: modalScreenToShow.id, screen: modalScreenToShow.screen, style: .modal)
+		}
+
+		return nil
+	}
+
+	public func body(content: Content) -> some View {
 		NavigationStack(path: $path) {
 			content
 				.navigationDestination(for: PathElement.self) { element in
 					screenContent(element.screen)
+						.environment(\.screen, element.screen)
 				}
 		}
-		.environment(\.screen, screen)
+		.environment(\.presentedScreen, presentedScreen)
 		.environment(\.navigation) { action in
 #if os(iOS)
 			UIImpactFeedbackGenerator().impactOccurred(intensity: 0.8)
@@ -58,10 +65,12 @@ struct ShowScreenModifier<Screen: View>: ViewModifier {
 				switch screen.style {
 				case .modal:
 					print("[Navigation] Present modal:", screen.displayName)
+					fullScreenToShow = nil
 					modalScreenToShow = PathElement(screen: screen)
 
 				case .fullScreen:
 					print("[Navigation] Present full screen:", screen.displayName)
+					modalScreenToShow = nil
 					fullScreenToShow = PathElement(screen: screen)
 				}
 
@@ -86,13 +95,15 @@ struct ShowScreenModifier<Screen: View>: ViewModifier {
 				dismiss()
 			}
 		}
-		.sheet(item: $modalScreenToShow) { screen in
-			screenContent(screen.screen)
+		.sheet(item: $modalScreenToShow) { element in
+			screenContent(element.screen)
 				.showScreen(screenContent)
+				.environment(\.screen, element.screen)
 		}
-		.conditionalSheetOrFullScreenCover(item: $fullScreenToShow) { screen in
-			screenContent(screen.screen)
+		.conditionalSheetOrFullScreenCover(item: $fullScreenToShow) { element in
+			screenContent(element.screen)
 				.showScreen(screenContent)
+				.environment(\.screen, element.screen)
 		}
 	}
 }

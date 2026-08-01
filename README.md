@@ -46,7 +46,7 @@ FLNavigation is distributed using the Swift Package Manager (SPM).
 
 ```swift
 dependencies: [
-  .package(url: "https://github.com/francescoleoni98/FLNavigation.git", from: "1.0.0")
+  .package(url: "https://github.com/francescoleoni98/FLNavigation.git", from: "2.0.0")
 ]
 ```
 
@@ -151,15 +151,47 @@ struct ContentView: View {
 }
 ```
 
-#### Check which screen has been presented
+#### Check which screen is being displayed
+
+`\.screen` reports the `ModalScreen` the current view was built from, whether it was pushed or presented. It is `nil` in the root view, since the root is not a `ModalScreen`. Cast it to your own screen type to read its associated values.
+
+```swift
+struct Home: View {
+
+  @Environment(\.screen) var screen
+
+  var body: some View {
+    if case .home(let tab) = screen as? AppScreen {
+      Text("Tab \(tab)")
+    }
+  }
+}
+```
+
+#### Observe which screen is presented
+
+`\.presentedScreen` reports what the current level is presenting, or `nil` when it is presenting nothing. It covers presentations only — `push` never affects it. The value is `Equatable`, so it can be observed with `onChange(of:)`.
 
 ```swift
 struct ContentView: View {
 
-  @Environment(\.screen) var screen
+  @Environment(\.presentedScreen) var presentedScreen
 
+  var body: some View {
+    Text(presentedScreen == nil ? "Nothing presented" : "Presenting")
+      .onChange(of: presentedScreen) { presented in
+        guard let presented else {
+          print("Dismissed")
+          return
+        }
+
+        print("Presented \(presented.screen.displayName) as \(presented.style)")
+      }
+  }
 }
 ```
+
+`PresentedScreen` exposes the `screen` itself, its `style` (`.modal` or `.fullScreen`), and a stable `id` for the presentation. Note the scoping: a pushed screen shares its presenter's value, while a *presented* screen sees `nil` until it presents something itself.
 
 ## Author
 
