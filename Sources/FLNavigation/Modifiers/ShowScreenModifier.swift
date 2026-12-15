@@ -9,98 +9,33 @@ import SwiftUI
 
 struct ShowScreenModifier<Screen: View>: ViewModifier {
 
-	struct PathElement: Identifiable, Hashable {
-
-		var id: UUID = UUID()
-		var screen: ModalScreen
-
-		func hash(into hasher: inout Hasher) {
-			hasher.combine(id)
-		}
-
-		static func == (lhs: ShowScreenModifier<Screen>.PathElement, rhs: ShowScreenModifier<Screen>.PathElement) -> Bool {
-			lhs.id == rhs.id
-		}
-	}
-
 	@Environment(\.dismiss) var dismiss
 
-	@State private var fullScreenToShow: PathElement?
-	@State private var modalScreenToShow: PathElement?
+	/// Owns the path and presentation slots, and the one `navigate` closure handed down.
+	@StateObject private var router = NavigationRouter()
 
 	var screenContent: (ModalScreen) -> Screen
 
-	@State private var path: [PathElement] = []
-
-	/// The screen this level is currently presenting. Derived from the presentation
-	/// slots only, so pushing never affects it.
-	private var presentedScreen: PresentedScreen? {
-		if let fullScreenToShow {
-			return PresentedScreen(id: fullScreenToShow.id, screen: fullScreenToShow.screen, style: .fullScreen)
-		}
-
-		if let modalScreenToShow {
-			return PresentedScreen(id: modalScreenToShow.id, screen: modalScreenToShow.screen, style: .modal)
-		}
-
-		return nil
-	}
-
 	public func body(content: Content) -> some View {
-		NavigationStack(path: $path) {
+		router.dismiss = dismiss
+
+		return NavigationStack(path: $router.path) {
 			content
-				.navigationDestination(for: PathElement.self) { element in
+				.navigationDestination(for: NavigationPathElement.self) { element in
 					screenContent(element.screen)
 						.environment(\.screen, element.screen)
 				}
 		}
-		.environment(\.presentedScreen, presentedScreen)
-		.environment(\.navigation) { action in
-#if os(iOS)
-			UIImpactFeedbackGenerator().impactOccurred(intensity: 0.8)
-#endif
-
-			switch action {
-			case .present(let screen):
-				switch screen.style {
-				case .modal:
-					print("[Navigation] Present modal:", screen.displayName)
-					fullScreenToShow = nil
-					modalScreenToShow = PathElement(screen: screen)
-
-				case .fullScreen:
-					print("[Navigation] Present full screen:", screen.displayName)
-					modalScreenToShow = nil
-					fullScreenToShow = PathElement(screen: screen)
-				}
-
-			case .push(let screen):
-				print("[Navigation] Push:", screen.displayName)
-				path.append(PathElement(screen: screen))
-
-			case .pop:
-				print("[Navigation] Pop")
-				path.removeLast()
-
-			case .popToRoot:
-				print("[Navigation] Pop to root")
-				path = []
-
-			case .setScreens(let screens):
-				print("[Navigation] Set screens:", screens.map(\.displayName))
-				path = screens.map { PathElement(screen: $0) }
-
-			case .dismiss:
-				print("[Navigation] Dismiss")
-				dismiss()
-			}
-		}
-		.sheet(item: $modalScreenToShow) { element in
+		.environment(\.presentedScreen, router.presentedScreen)
+		// The same closure on every pass, so a push or present doesn't invalidate every view
+		// that reads `\.navigation`.
+		.environment(\.navigation, router.navigate)
+		.sheet(item: $router.modalScreenToShow) { element in
 			screenContent(element.screen)
 				.showScreen(screenContent)
 				.environment(\.screen, element.screen)
 		}
-		.conditionalSheetOrFullScreenCover(item: $fullScreenToShow) { element in
+		.conditionalSheetOrFullScreenCover(item: $router.fullScreenToShow) { element in
 			screenContent(element.screen)
 				.showScreen(screenContent)
 				.environment(\.screen, element.screen)
